@@ -172,7 +172,7 @@ def _minmax(arr: np.ndarray) -> np.ndarray:
     hi = float(np.max(arr))
     if math.isclose(hi, lo):
         return np.zeros_like(arr)
-    return (arr - lo) / (hi - lo)
+    return np.asarray((arr - lo) / (hi - lo), dtype=np.float32)
 
 
 def _ranks(arr: np.ndarray) -> list[int]:

@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from ast_sql.config import settings
 from ast_sql.dataset import ALLOWED_TABLES, PUBLIC_TABLES
 from ast_sql.engine import AnalyticsEngine
+from ast_sql.logging_config import configure_logging, request_id_ctx
 from ast_sql.retriever import RetrievalMode
+
+logger = configure_logging()
 
 
 class QueryRequest(BaseModel):
@@ -35,6 +39,18 @@ def create_app(engine: AnalyticsEngine | None = None) -> FastAPI:
         version="0.1.0",
     )
     app.state.engine = engine or AnalyticsEngine(settings)
+
+    @app.middleware("http")
+    async def request_id_middleware(request: Request, call_next: Any) -> Response:
+        req_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+        token = request_id_ctx.set(req_id)
+        try:
+            response: Response = await call_next(request)
+            response.headers["X-Request-ID"] = req_id
+            logger.info("%s %s -> %s", request.method, request.url.path, response.status_code)
+            return response
+        finally:
+            request_id_ctx.reset(token)
 
     @app.get("/", response_class=HTMLResponse)
     def demo_ui() -> str:

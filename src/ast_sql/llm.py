@@ -62,9 +62,7 @@ class ResponseCache:
             ).fetchone()
             return row[0] if row else None
 
-    def set(
-        self, key: str, provider: str, model: str, temperature: float, sql_text: str
-    ) -> None:
+    def set(self, key: str, provider: str, model: str, temperature: float, sql_text: str) -> None:
         with sqlite3.connect(self.cache_path) as conn:
             conn.execute(
                 """
@@ -106,11 +104,7 @@ class SQLGenerator:
         self.replay_map = replay_map or {}
 
     def generate(self, question: str, schema_context: str) -> GenerationResult:
-        user_prompt = (
-            f"Schema:\n{schema_context}\n\n"
-            f"Question: {question}\n"
-            "SQL:"
-        )
+        user_prompt = f"Schema:\n{schema_context}\n\nQuestion: {question}\nSQL:"
         cache_key = self.cache.make_key(
             self.provider, self.model, self.temperature, f"{SYSTEM_PROMPT}\n{user_prompt}"
         )
@@ -134,9 +128,7 @@ class SQLGenerator:
 
         cleaned = strip_sql_fences(sql)
         self.cache.set(cache_key, self.provider, self.model, self.temperature, cleaned)
-        return GenerationResult(
-            sql=cleaned, cached=False, provider=self.provider, model=self.model
-        )
+        return GenerationResult(sql=cleaned, cached=False, provider=self.provider, model=self.model)
 
     def _replay_lookup(self, question: str) -> str:
         q_norm = question.strip().lower()
@@ -194,7 +186,7 @@ class SQLGenerator:
         with httpx.Client(timeout=30.0) as client:
             resp = client.post(url, headers=headers, json=payload)
             resp.raise_for_status()
-            return resp.json()["choices"][0]["message"]["content"]
+            return str(resp.json()["choices"][0]["message"]["content"])
 
     def _call_gemini(self, user_prompt: str) -> str:
         url = (
@@ -209,7 +201,7 @@ class SQLGenerator:
         with httpx.Client(timeout=30.0) as client:
             resp = client.post(url, json=payload)
             resp.raise_for_status()
-            return resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+            return str(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
 
     def _call_ollama(self, user_prompt: str) -> str:
         url = (self.base_url or "http://localhost:11434") + "/api/chat"
@@ -225,4 +217,4 @@ class SQLGenerator:
         with httpx.Client(timeout=60.0) as client:
             resp = client.post(url, json=payload)
             resp.raise_for_status()
-            return resp.json()["message"]["content"]
+            return str(resp.json()["message"]["content"])
