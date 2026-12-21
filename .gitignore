@@ -10,7 +10,6 @@ venv/
 .ruff_cache/
 data/*.duckdb
 eval/cache.sqlite
-eval/results.json
 dist/
 build/
 *.egg-info/
