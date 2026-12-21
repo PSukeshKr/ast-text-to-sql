@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+*.duckdb
+*.duckdb.wal
+.pytest_cache/
+.ruff_cache/
+data/*.duckdb
+eval/cache.sqlite
+eval/results.json
+dist/
+build/
+*.egg-info/
