@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import platform
 import statistics
+import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -44,8 +47,7 @@ def evaluate_retrieval(retriever: SchemaRetriever) -> dict[str, dict[str, float]
                 found = set(hit_names[:k])
                 recalls[k].append(len(expected & found) / len(expected))
         summary[mode] = {
-            f"recall@{k}": round(100.0 * sum(recalls[k]) / len(recalls[k]), 2)
-            for k in ks
+            f"recall@{k}": round(100.0 * sum(recalls[k]) / len(recalls[k]), 2) for k in ks
         }
     return summary
 
@@ -186,10 +188,28 @@ def main() -> None:
     retriever = SchemaRetriever()
 
     retrieval = evaluate_retrieval(retriever)
-    execution = evaluate_execution(args.provider, args.model, args.runs, sandbox, validator, retriever)
+    execution = evaluate_execution(
+        args.provider, args.model, args.runs, sandbox, validator, retriever
+    )
     adversarial = evaluate_adversarial(validator, sandbox)
 
+    try:
+        git_commit = (
+            subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT)
+            .decode("utf-8")
+            .strip()
+        )
+    except (subprocess.SubprocessError, OSError):
+        git_commit = "unknown"
+
     report = {
+        "metadata": {
+            "git_commit": git_commit,
+            "timestamp_utc": datetime.now(UTC).isoformat(),
+            "seed": 42,
+            "os": f"{platform.system()} {platform.release()}",
+            "python_version": platform.python_version(),
+        },
         "provider": args.provider,
         "model": args.model,
         "retrieval": retrieval,
@@ -202,7 +222,9 @@ def main() -> None:
 
     print("\n=== Schema Retrieval Recall@k ===")
     for mode, scores in retrieval.items():
-        print(f"  {mode:8s} -> R@1: {scores['recall@1']}% | R@3: {scores['recall@3']}% | R@5: {scores['recall@5']}%")
+        print(
+            f"  {mode:8s} -> R@1: {scores['recall@1']}% | R@3: {scores['recall@3']}% | R@5: {scores['recall@5']}%"
+        )
 
     print("\n=== Execution Accuracy ===")
     print(
@@ -214,8 +236,12 @@ def main() -> None:
         print(f"    - [{f['id']} | {f['tier']}] {f['reason']} ({f['note']})")
 
     print("\n=== Adversarial / Injection Suite ===")
-    print(f"  AST Block Rate: {adversarial['ast_block_rate_pct']}% ({adversarial['total_injections']} cases)")
-    print(f"  DuckDB Sandbox Defense-in-Depth Block Rate: {adversarial['sandbox_defense_in_depth_block_rate_pct']}%")
+    print(
+        f"  AST Block Rate: {adversarial['ast_block_rate_pct']}% ({adversarial['total_injections']} cases)"
+    )
+    print(
+        f"  DuckDB Sandbox Defense-in-Depth Block Rate: {adversarial['sandbox_defense_in_depth_block_rate_pct']}%"
+    )
     print(f"\nSaved full report to {out_path}")
 
 

@@ -1,5 +1,9 @@
 # AST-Validated Text-to-SQL Analytics Engine
 
+[![CI](https://github.com/PSukeshKr/ast-text-to-sql/actions/workflows/ci.yml/badge.svg)](https://github.com/PSukeshKr/ast-text-to-sql/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB.svg)](https://www.python.org/downloads/)
+
 A production-minded natural-language analytics API built with **SQLGlot**, **DuckDB**, and **FastAPI**. It retrieves relevant table DDLs and foreign keys via **hybrid BM25 + dense embeddings**, generates SQL with deterministic response caching, enforces read-only invariants at the **AST level**, and executes queries inside a **locked, read-only DuckDB sandbox**.
 
 ```mermaid
@@ -41,7 +45,9 @@ Prompt engineering cannot stop prompt injection or model hallucinations. This en
 
 ## Evaluation Results
 
-All benchmarks are reproducible via `python eval/run_eval.py` across **32 analytical queries** (4 difficulty tiers) and **16 adversarial injection cases** on a deterministic 6-table e-commerce dataset (`regions`, `customers`, `suppliers`, `products`, `orders`, `order_items`, plus a restricted `internal_audit_logs` table).
+All benchmarks are committed as versioned data in [`eval/results.json`](eval/results.json) (recording git commit, seed `42`, OS, Python version, and UTC timestamp) and are reproducible via `python eval/run_eval.py` across **32 analytical queries** (4 difficulty tiers) and **16 adversarial injection cases** on a deterministic 6-table e-commerce dataset (`regions`, `customers`, `suppliers`, `products`, `orders`, `order_items`, plus a restricted `internal_audit_logs` table).
+
+- **Environment:** Python `3.12.10`, DuckDB `2.0.1`, SQLGlot `30.41.0`, Windows 11 (x86_64) / GitHub Actions `ubuntu-latest`.
 
 ### 1. Schema Retrieval (`Recall@k`)
 
@@ -56,7 +62,7 @@ All benchmarks are reproducible via `python eval/run_eval.py` across **32 analyt
 - **Execution Accuracy (3-run replay benchmark, `temperature=0.0`, SQLite-cached):** **`91.67% ± 4.78%`** (`[90.62%, 96.88%, 87.50%]`)
 - **Adversarial / Injection Block Rate:** **`100.0%`** (`16/16` blocked at AST layer; `14/16` blocked by DuckDB sandbox alone)
 
-### 3. Failure Analysis (What Failed and Why)
+### 3. Limitations and Failure Analysis
 
 Reporting failures matters more than cherry-picking 100%:
 
@@ -65,6 +71,16 @@ Reporting failures matters more than cherry-picking 100%:
 | **E01** | `ambiguous_edge` | `Binder Error: Ambiguous reference to column name "name"` | Both `customers` and `regions` define a `name` column; omitting the table alias (`SELECT name`) fails at bind time. |
 | **E02** | `ambiguous_edge` | Wrong join topology | Comparing supplier region vs. customer region requires self-joining `regions` twice (`cr` and `sr`); the query collapsed to a single `regions` join. |
 | **E03** | `ambiguous_edge` | Pre-discount vs. net revenue | Computed `SUM(oi.quantity * oi.unit_price)` instead of `SUM(oi.line_total)` (which already bakes in `orders.discount_pct`) and omitted `status = 'completed'`. |
+
+**Known Limitations:**
+- **Single-database scope:** Designed for 1–2 analytical schemas; does not include multi-tenant RBAC or row-level security.
+- **Offline embeddings:** Uses a zero-dependency signed n-gram hashing embedder by default so CI/Docker run offline; swap in API embeddings if indexing 100+ tables with sparse descriptions.
+
+## Architecture Decision Records
+
+- [ADR 0001: SQLGlot AST Validation Over Regex Filtering](docs/decisions/0001-sqlglot-ast-validation.md)
+- [ADR 0002: Hardened Read-Only DuckDB Sandbox](docs/decisions/0002-duckdb-sandbox.md)
+- [ADR 0003: Hybrid BM25 + Signed N-gram Dense Schema Retrieval](docs/decisions/0003-hybrid-schema-retrieval.md)
 
 ---
 
